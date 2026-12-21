@@ -1,0 +1,248 @@
+/* 2026 生命回憶咖啡館：可選雲端同步（僅個人編輯的目標與月份標記）
+   不會改寫固定的公開年度內容或將圖片傳送到 Firestore。
+   需要先在 Firebase Console 加入授權網域並部署私有存取規則。*/
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
+import { getFirestore, doc, getDocFromServer, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  "apiKey": "AIzaSyChDQ1V1AvHXq53CDgii3z88HtLrn8qOWA",
+  "authDomain": "ron-care-journal.firebaseapp.com",
+  "projectId": "ron-care-journal",
+  "storageBucket": "ron-care-journal.firebasestorage.app",
+  "messagingSenderId": "392854609937",
+  "appId": "1:392854609937:web:8dee4f3a83c9c6619251b0"
+};
+const OWNER_EMAIL = "ronwang82@gmail.com";
+const GOALS_KEY = "memoryCafeGoals2026v1";
+const KEYS = ["finance","career","social","learning","family","giving","leisure","health"];
+const ALLOWED = ["done","progress","pending","shifted"];
+const $ = (id) => document.getElementById(id);
+const status = $("cloudStatus");
+const buttons = {
+  login: $("cloudLogin"), logout: $("cloudLogout"), upload: $("cloudUseLocal"),
+  download: $("cloudUseRemote"), export: $("cloudExport"), import: $("cloudImport")
+};
+const app = initializeApp(firebaseConfig, "life-cafe");
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+provider.setCustomParameters({ prompt: "select_account" });
+let user = null;
+let connected = false;
+let choosing = false;
+let busy = false;
+let timer = null;
+let cloudSnapshot = null;
+
+function inform(message, kind="neutral") {
+  status.textContent = message;
+  status.dataset.state = kind;
+}
+function buttonsState() {
+  buttons.login.hidden = !!user;
+  buttons.logout.hidden = !user;
+  buttons.upload.hidden = !choosing;
+  buttons.download.hidden = !choosing || !cloudSnapshot;
+}
+function isOwner(account) {
+  return Boolean(account && account.email === OWNER_EMAIL && account.emailVerified);
+}
+function safeGoals(v) {
+  const out = {};
+  if(!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const k of KEYS) {
+    const item = v[k];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const status = ALLOWED.includes(item.status) ? item.status : "progress";
+    const memo = typeof item.memo === "string" ? item.memo.slice(0,1200) : "";
+    out[k] = { status, memo };
+  }
+  return out;
+}
+function safeSeen(v) {
+  if(!Array.isArray(v)) return [];
+  return [...new Set(v.filter(n => Number.isInteger(n) && n>=1 && n<=12))].sort((a,b)=>a-b);
+}
+function safeBookmarks(v) {
+  const b = {};
+  if(!v || typeof v !== "object" || Array.isArray(v)) return b;
+  for(let i=1;i<=12;i++) {
+    if (typeof v[String(i)] === "boolean") b[String(i)] = v[String(i)];
+  }
+  return b;
+}
+function parseJSON(input, fallback) {
+  try {return JSON.parse(input ?? "")}catch{return fallback}
+}
+function readLocal() {
+  const bookmarks = {};
+  for(let i=1;i<=12;i++) {
+    const v = localStorage.getItem("yearCafeBookmark"+i);
+    if(v === "yes" || v === "no") bookmarks[String(i)] = (v === "yes");
+  }
+  return {
+    version: 1,
+    goals: safeGoals(parseJSON(localStorage.getItem(GOALS_KEY), {})),
+    seen: safeSeen(parseJSON(localStorage.getItem("yearCafeSeen"), [])),
+    bookmarks
+  };
+}
+function safeData(v) {
+  return {version:1,goals:safeGoals(v?.goals),seen:safeSeen(v?.seen),bookmarks:safeBookmarks(v?.bookmarks)};
+}
+function same(a,b) {return JSON.stringify(safeData(a))===JSON.stringify(safeData(b));}
+function writeLocal(v) {
+  const data = safeData(v);
+  localStorage.setItem(GOALS_KEY, JSON.stringify(data.goals));
+  localStorage.setItem("yearCafeSeen", JSON.stringify(data.seen));
+  for(let i=1;i<=12;i++) {
+    const key="yearCafeBookmark"+i;
+    if(Object.hasOwn(data.bookmarks,String(i))) localStorage.setItem(key,data.bookmarks[String(i)]?"yes":"no");
+    else localStorage.removeItem(key);
+  }
+}
+function recordRef(){return doc(db,"lifeCafeUsers",user.uid);}
+function friendly(error) {
+  const errors = {
+    "auth/popup-blocked":"登入視窗被阻擋，請允許彈出式視窗",
+    "auth/popup-closed-by-user":"已取消登入",
+    "auth/unauthorized-domain":"請先在 Firebase Authentication 授權網域加入 ronwang82-singingbowl.github.io",
+    "auth/network-request-failed":"無法連線，請檢查網路",
+    "auth/invalid-api-key":"Firebase 設定的 API Key 可能已變更，請更新網站設定",
+    "permission-denied":"Firestore 尚未允許此網站存取，請先發布生命咖啡館專用規則",
+    "unavailable":"目前暫時無法連線，修改仍保存在目前瀏覽器"
+  };
+  return errors[error?.code] || (error?.message ? String(error.message).slice(0,130) : "操作失敗");
+}
+async function push() {
+  if(!connected || !isOwner(user) || busy) return;
+  busy=true;
+  inform("正在同步到 Firebase…","working");
+  try {
+    await setDoc(recordRef(),{...readLocal(),updatedAt:serverTimestamp()});
+    inform("☁️ 已同步到私人 Firebase（目標與月份標記）","ok");
+  } catch(error) {
+    connected=false;
+    choosing=true;
+    inform("同步失敗："+friendly(error)+"；本機資料仍保留","error");
+    buttonsState();
+  } finally {busy=false;}
+}
+function onLocalChanged() {
+  if(!connected || busy) return;
+  clearTimeout(timer);
+  timer=setTimeout(()=>{void push();},900);
+}
+window.addEventListener("lifeCafeLocalChanged",onLocalChanged);
+async function reconcile() {
+  if(!isOwner(user)) return;
+  connected=false; choosing=false; cloudSnapshot=null;
+  buttonsState(); inform("正在檢查雲端資料…","working");
+  try {
+    const snapshot=await getDocFromServer(recordRef());
+    const cloud=snapshot.exists() ? safeData(snapshot.data()) : null;
+    const local=readLocal();
+    if(cloud && same(cloud,local)) {
+      connected=true;
+      inform("☁️ 已連線，這台電腦和雲端資料一致","ok");
+    } else {
+      cloudSnapshot=cloud;
+      choosing=true;
+      inform(cloud
+        ? "發現本機與雲端紀錄不同。請先匯出備份，再選擇要保留哪份資料。"
+        : "雲端尚無生命咖啡館紀錄。可將本機現有紀錄上傳作為第一份備份。","warn");
+    }
+  } catch(error) {
+    inform("雲端無法讀取："+friendly(error)+"；目前仍使用本機儲存","error");
+  }
+  buttonsState();
+}
+buttons.login.addEventListener("click",async()=>{
+  buttons.login.disabled=true;
+  try{
+    const result=await signInWithPopup(auth,provider);
+    if(!isOwner(result.user)){
+      await signOut(auth);
+      inform("此網站的私人雲端紀錄僅允許擁有者的 Google 帳號存取","error");
+    }
+  }catch(error){inform("登入失敗："+friendly(error),"error")}
+  finally{buttons.login.disabled=false}
+});
+buttons.logout.addEventListener("click",async()=>{
+  clearTimeout(timer);
+  connected=false;choosing=false;cloudSnapshot=null;
+  await signOut(auth);
+  inform("已登出；網站仍可在此瀏覽器使用本機紀錄");
+  buttonsState();
+});
+buttons.upload.addEventListener("click",async()=>{
+  if(!isOwner(user)||busy) return;
+  const prompt=cloudSnapshot
+    ? "確定要使用目前這台電腦的目標與月份紀錄覆蓋雲端版本嗎？建議先匯出備份。"
+    : "確定要將此瀏覽器的目標與月份紀錄上傳至私人 Firebase 嗎？";
+  if(!confirm(prompt))return;
+  busy=true;inform("正在上傳本機紀錄…","working");
+  try{
+    await setDoc(recordRef(),{...readLocal(),updatedAt:serverTimestamp()});
+    connected=true;choosing=false;cloudSnapshot=null;
+    inform("☁️ 本機紀錄已備份，之後修改將自動同步","ok");
+  }catch(error){inform("上傳失敗："+friendly(error)+"；本機資料未刪除","error")}
+  finally{busy=false;buttonsState()}
+});
+buttons.download.addEventListener("click",()=>{
+  if(!cloudSnapshot)return;
+  if(!confirm("確定用雲端紀錄取代此瀏覽器目前的目標與月份紀錄？建議先匯出本機備份。"))return;
+  writeLocal(cloudSnapshot);
+  location.reload(); // 重新初始化網站原本的目標卡片與月份章
+});
+onAuthStateChanged(auth,async(account)=>{
+  clearTimeout(timer);
+  connected=false;
+  if(account && !isOwner(account)) {
+    user=null;choosing=false;cloudSnapshot=null;buttonsState();
+    await signOut(auth);
+    inform("登入帳號不符合本網站私人雲端的擁有者","error");
+    return;
+  }
+  user=account;
+  buttonsState();
+  if(account) await reconcile();
+  else {choosing=false;cloudSnapshot=null;buttonsState();inform("🔒 目前只儲存在本機；Google 登入後可同步目標與月份標記")}
+});
+buttons.export.addEventListener("click",()=>{
+  const photos={};
+  for(let i=1;i<=12;i++){
+    const value=localStorage.getItem("yearCafePhoto"+i);
+    if(value?.startsWith("data:image/")) photos[String(i)]=value;
+  }
+  const data={format:"life-cafe-local-backup-v1",exportedAt:new Date().toISOString(),...readLocal(),photos};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const link=document.createElement("a");link.href=URL.createObjectURL(blob);
+  link.download="2026-life-cafe-backup-"+new Date().toISOString().slice(0,10)+".json";
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  inform("已下載本機備份（包含已儲存的照片）。請妥善保管，備份檔含個人資料。","ok");
+});
+buttons.import.addEventListener("change",async(event)=>{
+  const file=event.target.files?.[0];event.target.value="";
+  if(!file)return;
+  if(file.size>30*1024*1024){inform("備份檔超過 30MB，請確認檔案格式","error");return;}
+  let data;
+  try{data=JSON.parse(await file.text());}
+  catch{inform("無法讀取 JSON 備份檔","error");return;}
+  if(data?.format!=="life-cafe-local-backup-v1"){inform("備份格式不符合生命回憶咖啡館","error");return;}
+  if(!confirm("匯入會覆蓋此瀏覽器的目標、月份標記與相同月份照片。是否繼續？"))return;
+  try{
+    writeLocal(data);
+    if(data.photos && typeof data.photos==="object"){
+      for(let i=1;i<=12;i++){
+        const p=data.photos[String(i)];
+        if(typeof p==="string" && p.startsWith("data:image/") && p.length < 8*1024*1024)
+          localStorage.setItem("yearCafePhoto"+i,p);
+      }
+    }
+    location.reload();
+  }catch(error){inform("匯入未完成，可能是照片超出瀏覽器容量："+friendly(error),"error")}
+});
+buttonsState();
+inform("🔒 目前只儲存在本機；Google 登入後可同步目標與月份標記");
