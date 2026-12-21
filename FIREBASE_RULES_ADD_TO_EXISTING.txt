@@ -1,0 +1,32 @@
+// IMPORTANT: Merge this match block into the EXISTING Firestore rules
+// inside service cloud.firestore { match /databases/{database}/documents { ... } }
+// Do NOT replace existing rules for the ron-care-journal application.
+//
+// Private life-cafe data: /lifeCafeUsers/{ownerUid}
+// Use the SAME verified Google account and UID as the document ID.
+// Set your email in Firebase rules ONLY, not the public site.
+match /lifeCafeUsers/{userId} {
+  function isCafeOwner() {
+    return request.auth != null
+      && request.auth.uid == userId
+      && request.auth.token.email == 'ronwang82@gmail.com'
+      && request.auth.token.email_verified == true
+      && request.auth.token.firebase.sign_in_provider == 'google.com';
+  }
+  function validCafeRecord() {
+    let d = request.resource.data;
+    return d.keys().hasAll(['version', 'goals', 'seen', 'bookmarks', 'updatedAt'])
+      && d.keys().hasOnly(['version', 'goals', 'seen', 'bookmarks', 'updatedAt'])
+      && d.version == 1
+      && d.goals is map
+      && d.seen is list
+      && d.seen.size() <= 12
+      && d.bookmarks is map
+      && d.updatedAt is timestamp
+      && d.updatedAt == request.time
+      && request.resource.size() < 200000;
+  }
+  allow read: if isCafeOwner();
+  allow create, update: if isCafeOwner() && validCafeRecord();
+  allow delete: if false;
+}
