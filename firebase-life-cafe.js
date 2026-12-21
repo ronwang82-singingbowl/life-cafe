@@ -5,14 +5,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebas
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
 import { getFirestore, doc, getDocFromServer, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
 
-const firebaseConfig = {
-  "apiKey": "AIzaSyChDQ1V1AvHXq53CDgii3z88HtLrn8qOWA",
-  "authDomain": "ron-care-journal.firebaseapp.com",
-  "projectId": "ron-care-journal",
-  "storageBucket": "ron-care-journal.firebasestorage.app",
-  "messagingSenderId": "392854609937",
-  "appId": "1:392854609937:web:8dee4f3a83c9c6619251b0"
-};
+import { firebaseConfig } from "./firebase-config.js";
 const OWNER_EMAIL = "ronwang82@gmail.com";
 const GOALS_KEY = "memoryCafeGoals2026v1";
 const KEYS = ["finance","career","social","learning","family","giving","leisure","health"];
@@ -23,6 +16,65 @@ const buttons = {
   login: $("cloudLogin"), logout: $("cloudLogout"), upload: $("cloudUseLocal"),
   download: $("cloudUseRemote"), export: $("cloudExport"), import: $("cloudImport")
 };
+const isConfigured = Boolean(
+  firebaseConfig.apiKey &&
+  firebaseConfig.appId &&
+  firebaseConfig.projectId &&
+  firebaseConfig.authDomain &&
+  firebaseConfig.projectId !== "ron-care-journal"
+);
+if (!isConfigured) {
+  // 新專案尚未完成時，停用雲端登入，但本機備份仍可使用。
+  buttons.login.disabled = true;
+  buttons.login.textContent = "尚未設定獨立 Firebase 專案";
+  buttons.logout.hidden = true;
+  buttons.upload.hidden = true;
+  buttons.download.hidden = true;
+  status.textContent = "🔒 尚未連接新的 Firebase 專案；資料仍在這台電腦。可先下載 JSON 備份。";
+  status.dataset.state = "warn";
+  buttons.export.addEventListener("click", () => {
+    const bookmarks = {};
+    const photos = {};
+    for (let i=1;i<=12;i++) {
+      const v = localStorage.getItem("yearCafeBookmark"+i);
+      if(v === "yes" || v === "no") bookmarks[String(i)] = v==="yes";
+      const p=localStorage.getItem("yearCafePhoto"+i);
+      if(p && p.startsWith("data:image/")) photos[String(i)]=p;
+    }
+    const payload = {
+      format: "life-cafe-local-backup-v1",
+      exportedAt: new Date().toISOString(),
+      version: 1,
+      goals: JSON.parse(localStorage.getItem(GOALS_KEY)||"{}"),
+      seen: JSON.parse(localStorage.getItem("yearCafeSeen")||"[]"),
+      bookmarks, photos
+    };
+    const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));
+    const link=document.createElement("a");link.href=url;
+    link.download="2026-life-cafe-backup-"+new Date().toISOString().slice(0,10)+".json";
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    status.textContent="✅ 已下載個人備份（含替換照片）；請妥善保管檔案。";
+  });
+  buttons.import.addEventListener("change",async(event)=>{
+    const file=event.target.files?.[0];event.target.value="";
+    if(!file || file.size>30*1024*1024) {status.textContent="匯入檔案不存在或超過 30MB";return;}
+    try {
+      const v=JSON.parse(await file.text());
+      if(v.format!=="life-cafe-local-backup-v1")throw Error("備份格式不符");
+      if(!confirm("確定匯入備份？這會覆蓋此瀏覽器現有的年度目標與收藏資料。"))return;
+      localStorage.setItem(GOALS_KEY,JSON.stringify(v.goals||{}));
+      localStorage.setItem("yearCafeSeen",JSON.stringify(v.seen||[]));
+      for(let i=1;i<=12;i++){
+        const key=String(i),b=v.bookmarks?.[key];
+        if(typeof b==="boolean")localStorage.setItem("yearCafeBookmark"+i,b?"yes":"no");
+        if(typeof v.photos?.[key]==="string" && v.photos[key].startsWith("data:image/"))
+          localStorage.setItem("yearCafePhoto"+i,v.photos[key]);
+      }
+      location.reload();
+    }catch(error){status.textContent="匯入失敗："+String(error.message||error);}
+  });
+} else {
 const app = initializeApp(firebaseConfig, "life-cafe");
 const auth = getAuth(app);
 const db = getFirestore(app);
@@ -246,3 +298,4 @@ buttons.import.addEventListener("change",async(event)=>{
 });
 buttonsState();
 inform("🔒 目前只儲存在本機；Google 登入後可同步目標與月份標記");
+}
