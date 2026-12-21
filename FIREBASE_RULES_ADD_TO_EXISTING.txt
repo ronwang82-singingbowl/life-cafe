@@ -24,7 +24,8 @@ match /lifeCafeUsers/{userId} {
       && d.bookmarks is map
       && d.updatedAt is timestamp
       && d.updatedAt == request.time
-      && request.resource.size() < 200000;
+      && d.goals.keys().size() <= 8
+      && d.bookmarks.keys().size() <= 12;
   }
   allow read: if isCafeOwner();
   allow create, update: if isCafeOwner() && validCafeRecord();
