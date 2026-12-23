@@ -3,7 +3,7 @@
    需要先在 Firebase Console 加入授權網域並部署私有存取規則。*/
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
-import { getFirestore, doc, getDocFromServer, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
+import { getFirestore, doc, getDocFromServer, setDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
 
 import { firebaseConfig } from "./firebase-config.js";
 const OWNER_EMAIL = "ronwang82@gmail.com";
@@ -86,6 +86,8 @@ let choosing = false;
 let busy = false;
 let timer = null;
 let cloudSnapshot = null;
+let lastCloud = null;
+let changeRevision = 0;
 
 function inform(message, kind="neutral") {
   status.textContent = message;
@@ -163,26 +165,47 @@ function friendly(error) {
     "auth/network-request-failed":"無法連線，請檢查網路",
     "auth/invalid-api-key":"Firebase 設定的 API Key 可能已變更，請更新網站設定",
     "permission-denied":"Firestore 尚未允許此網站存取，請先發布生命咖啡館專用規則",
-    "unavailable":"目前暫時無法連線，修改仍保存在目前瀏覽器"
+    "unavailable":"目前暫時無法連線，修改仍保存在目前瀏覽器",
+    "cloud-conflict":"偵測到其他裝置更新雲端紀錄，已停止覆蓋。請重新讀取並選擇保留哪一份。"
   };
   return errors[error?.code] || (error?.message ? String(error.message).slice(0,130) : "操作失敗");
 }
 async function push() {
   if(!connected || !isOwner(user) || busy) return;
+  const revisionAtStart=changeRevision;
+  const payload=readLocal();
   busy=true;
   inform("正在同步到 Firebase…","working");
   try {
-    await setDoc(recordRef(),{...readLocal(),updatedAt:serverTimestamp()});
+    // 比對最近已讀取的雲端狀態。另一台裝置若先寫入，不覆蓋它。
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(recordRef());
+      if(!snap.exists() || !lastCloud || !same(snap.data(),lastCloud)){
+        throw Object.assign(new Error("雲端資料已變更"),{code:"cloud-conflict"});
+      }
+      tx.set(recordRef(),{...payload,updatedAt:serverTimestamp()});
+    });
+    lastCloud=payload;
     inform("☁️ 已同步到私人 Firebase（目標與月份標記）","ok");
   } catch(error) {
     connected=false;
-    choosing=true;
-    inform("同步失敗："+friendly(error)+"；本機資料仍保留","error");
+    choosing=false;
+    cloudSnapshot=null;
+    inform("同步已停止："+friendly(error)+"；本機紀錄沒有被刪除","error");
     buttonsState();
-  } finally {busy=false;}
+    // 遇到衝突時重新載入雲端快照，重新由使用者選擇。
+    if(error?.code==="cloud-conflict")setTimeout(()=>{if(user)void reconcile();},150);
+  } finally {
+    busy=false;
+    if(connected && revisionAtStart!==changeRevision){
+      clearTimeout(timer);
+      timer=setTimeout(()=>{void push();},500);
+    }
+  }
 }
 function onLocalChanged() {
-  if(!connected || busy) return;
+  changeRevision++;
+  if(!connected) return;
   clearTimeout(timer);
   timer=setTimeout(()=>{void push();},900);
 }
@@ -196,6 +219,7 @@ async function reconcile() {
     const cloud=snapshot.exists() ? safeData(snapshot.data()) : null;
     const local=readLocal();
     if(cloud && same(cloud,local)) {
+      lastCloud=cloud;
       connected=true;
       inform("☁️ 已連線，這台電腦和雲端資料一致","ok");
     } else {
@@ -223,7 +247,7 @@ buttons.login.addEventListener("click",async()=>{
 });
 buttons.logout.addEventListener("click",async()=>{
   clearTimeout(timer);
-  connected=false;choosing=false;cloudSnapshot=null;
+  connected=false;choosing=false;cloudSnapshot=null;lastCloud=null;
   await signOut(auth);
   inform("已登出；網站仍可在此瀏覽器使用本機紀錄");
   buttonsState();
@@ -236,10 +260,23 @@ buttons.upload.addEventListener("click",async()=>{
   if(!confirm(prompt))return;
   busy=true;inform("正在上傳本機紀錄…","working");
   try{
-    await setDoc(recordRef(),{...readLocal(),updatedAt:serverTimestamp()});
+    const expected=cloudSnapshot;
+    const payload=readLocal();
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(recordRef());
+      const now=snap.exists()?safeData(snap.data()):null;
+      if((expected===null && now!==null)||(expected!==null && (now===null||!same(now,expected)))){
+        throw Object.assign(new Error("雲端資料已變更"),{code:"cloud-conflict"});
+      }
+      tx.set(recordRef(),{...payload,updatedAt:serverTimestamp()});
+    });
+    lastCloud=payload;
     connected=true;choosing=false;cloudSnapshot=null;
     inform("☁️ 本機紀錄已備份，之後修改將自動同步","ok");
-  }catch(error){inform("上傳失敗："+friendly(error)+"；本機資料未刪除","error")}
+  }catch(error){
+    inform("上傳失敗："+friendly(error)+"；本機資料未刪除","error");
+    if(error?.code==="cloud-conflict"){choosing=false;cloudSnapshot=null;setTimeout(()=>{if(user)void reconcile();},150);}
+  }
   finally{busy=false;buttonsState()}
 });
 buttons.download.addEventListener("click",()=>{
@@ -251,6 +288,7 @@ buttons.download.addEventListener("click",()=>{
 onAuthStateChanged(auth,async(account)=>{
   clearTimeout(timer);
   connected=false;
+  lastCloud=null;
   if(account && !isOwner(account)) {
     user=null;choosing=false;cloudSnapshot=null;buttonsState();
     await signOut(auth);
