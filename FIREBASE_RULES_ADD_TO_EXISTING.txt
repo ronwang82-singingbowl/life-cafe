@@ -1,33 +1,39 @@
-// IMPORTANT: Merge this match block into the EXISTING Firestore rules
-// inside service cloud.firestore { match /databases/{database}/documents { ... } }
-// Do NOT replace existing rules for the ron-care-journal application.
-//
-// Private life-cafe data: /lifeCafeUsers/{ownerUid}
-// Use the SAME verified Google account and UID as the document ID.
-// Set your email in Firebase rules ONLY, not the public site.
-match /lifeCafeUsers/{userId} {
-  function isCafeOwner() {
-    return request.auth != null
-      && request.auth.uid == userId
-      && request.auth.token.email == 'ronwang82@gmail.com'
-      && request.auth.token.email_verified == true
-      && request.auth.token.firebase.sign_in_provider == 'google.com';
+// Life Cafe 專用 Firestore 規則（獨立 Firebase 專案：year-life-cafe）
+// 此檔案僅作為資料庫規則備查；不得用在原本的 ron-care-journal 專案。
+// 已在 Firebase Console 發布規則，並經使用者完成登入、讀取、寫入及再次讀取驗證。
+// 如未來增加跨年份子集合，需要另行審核與擴充資料權限。
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /lifeCafeUsers/{userId} {
+      function isOwner() {
+        return request.auth != null
+          && request.auth.uid == userId
+          && request.auth.token.email == 'ronwang82@gmail.com'
+          && request.auth.token.email_verified == true
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      function validRecord() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['version','goals','seen','bookmarks','updatedAt'])
+          && d.keys().hasOnly(['version','goals','seen','bookmarks','updatedAt'])
+          && d.version == 1
+          && d.goals is map
+          && d.goals.keys().size() <= 8
+          && d.seen is list
+          && d.seen.size() <= 12
+          && d.bookmarks is map
+          && d.bookmarks.keys().size() <= 12
+          && d.updatedAt is timestamp
+          && d.updatedAt == request.time;
+      }
+      allow read: if isOwner();
+      allow create, update: if isOwner() && validRecord();
+      allow delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
-  function validCafeRecord() {
-    let d = request.resource.data;
-    return d.keys().hasAll(['version', 'goals', 'seen', 'bookmarks', 'updatedAt'])
-      && d.keys().hasOnly(['version', 'goals', 'seen', 'bookmarks', 'updatedAt'])
-      && d.version == 1
-      && d.goals is map
-      && d.seen is list
-      && d.seen.size() <= 12
-      && d.bookmarks is map
-      && d.updatedAt is timestamp
-      && d.updatedAt == request.time
-      && d.goals.keys().size() <= 8
-      && d.bookmarks.keys().size() <= 12;
-  }
-  allow read: if isCafeOwner();
-  allow create, update: if isCafeOwner() && validCafeRecord();
-  allow delete: if false;
 }
