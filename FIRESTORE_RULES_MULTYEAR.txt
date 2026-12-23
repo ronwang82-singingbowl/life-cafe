@@ -51,34 +51,7 @@ service cloud.firestore {
         && d.version == 1
         && d.revision is int && d.revision >= 1 && d.revision <= 1000000
         && d.year is int && d.year >= 2026 && d.year <= 2100
-        && dateId.matches('^' + string(d.year) + '-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])
-        && d.title is string && d.title.size() <= 180
-        && d.gratitude is string && d.gratitude.size() <= 12000
-        && d.mind is string && d.mind.size() <= 12000
-        && d.blessing is string && d.blessing.size() <= 12000
-        && (d.meditation == null || d.meditation is bool)
-        && (d.aiMinutes == null || (d.aiMinutes is int && d.aiMinutes >= 0 && d.aiMinutes <= 1440))
-        && (d.darkMinutes == null || (d.darkMinutes is int && d.darkMinutes >= 0 && d.darkMinutes <= 1440))
-        && d.summary is bool
-        && (d.source == 'legacy-summary' || d.source == 'personal-entry')
-        && d.createdAt is timestamp
-        && d.updatedAt is timestamp && d.updatedAt == request.time;
-      }
-      allow get, list: if isCafeOwner(userId);
-      allow create: if isCafeOwner(userId) && validJournal()
-        && request.resource.data.revision == 1
-        && request.resource.data.createdAt == request.time;
-      allow update: if isCafeOwner(userId) && validJournal()
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.revision == resource.data.revision + 1;
-      allow delete: if false;
-    }
-
-    // 其他資料一律拒絕
-    match /{document=**} { allow read, write: if false; }
-  }
-}
-)
+        && dateId.matches('^' + string(d.year) + '-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
         && d.date == dateId
         && d.title is string && d.title.size() <= 180
         && d.gratitude is string && d.gratitude.size() <= 12000
