@@ -1,0 +1,39 @@
+// Life Cafe 專用 Firestore 規則（獨立 Firebase 專案：year-life-cafe）
+// 此檔案僅作為資料庫規則備查；不得用在原本的 ron-care-journal 專案。
+// 已在 Firebase Console 發布規則，並經使用者完成登入、讀取、寫入及再次讀取驗證。
+// 如未來增加跨年份子集合，需要另行審核與擴充資料權限。
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /lifeCafeUsers/{userId} {
+      function isOwner() {
+        return request.auth != null
+          && request.auth.uid == userId
+          && request.auth.token.email == 'ronwang82@gmail.com'
+          && request.auth.token.email_verified == true
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      function validRecord() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['version','goals','seen','bookmarks','updatedAt'])
+          && d.keys().hasOnly(['version','goals','seen','bookmarks','updatedAt'])
+          && d.version == 1
+          && d.goals is map
+          && d.goals.keys().size() <= 8
+          && d.seen is list
+          && d.seen.size() <= 12
+          && d.bookmarks is map
+          && d.bookmarks.keys().size() <= 12
+          && d.updatedAt is timestamp
+          && d.updatedAt == request.time;
+      }
+      allow read: if isOwner();
+      allow create, update: if isOwner() && validRecord();
+      allow delete: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
