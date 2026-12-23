@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Life Cafe｜Firebase 連線檢查</title>
+<style>
+:root{color-scheme:light;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC",Arial,sans-serif;color:#2e4138;background:#f7f1e6}*{box-sizing:border-box}body{margin:0;padding:22px}main{max-width:760px;margin:32px auto;background:#fffcf5;border:1px solid #e5ddce;border-radius:20px;box-shadow:0 16px 50px #2e41381a;padding:32px}h1{font-size:28px;margin:8px 0 10px}h2{font-size:18px;margin:24px 0 8px}p{line-height:1.8;color:#596b62}small{color:#6d746c}button{font:inherit;background:#2e4b3e;color:white;border:0;border-radius:10px;padding:12px 16px;cursor:pointer;margin:5px 8px 5px 0}button:disabled{background:#b8c0b7;cursor:not-allowed}button.secondary{background:#f0eadf;color:#2e4138;border:1px solid #c8c7b7}.state{border-radius:12px;background:#f1eadc;padding:14px;margin-top:22px;white-space:pre-wrap;line-height:1.6}.good{background:#e4f1e6}.bad{background:#fce5e3}.rule{background:#f7f1e6;padding:12px;border-radius:12px;font-size:13px;line-height:1.7}a{color:#37664f}@media(max-width:500px){main{padding:18px;margin:8px auto}button{width:100%}}
+</style></head>
+<body><main><small>Life Cafe • 獨立 Firebase 專案測試</small>
+<h1>☕ 雲端連線測試</h1>
+<p>這個頁面只用來驗證 <strong>year-life-cafe</strong> 的 Google 登入及 Firestore 規則。<strong>不會修改原本的生命回憶咖啡館首頁</strong>，也不會連接 ron-care-journal。</p>
+<div class="rule">專案：year-life-cafe<br>讀寫位置：lifeCafeUsers／你的 Firebase UID<br>登入後先測試讀取；上傳本機資料必須另外按鈕確認。若雲端已有資料，這個測試頁不會覆蓋。</div>
+<h2>第一步｜先備份本機紀錄</h2>
+<button id="backup" class="secondary">下載目前瀏覽器資料備份（JSON）</button>
+<p><small>備份包含目標狀態、補記、月份標記及已替換的本機照片（如有）。請私人保存備份檔。</small></p>
+<h2>第二步｜驗證 Google 登入</h2>
+<button id="login">使用 Google 帳號登入</button>
+<button id="logout" class="secondary" disabled>登出</button>
+<h2>第三步｜測試 Firestore 權限</h2>
+<button id="read" disabled>測試雲端讀取</button>
+<button id="write" disabled>確認後上傳本機資料並驗證</button>
+<p><small>如果顯示「目前沒有雲端紀錄」，代表讀取權限已通過。按「上傳」才會寫入；若已有雲端紀錄則不覆蓋。</small></p>
+<div id="state" class="state" role="status" aria-live="polite">目前尚未登入。第一步請先下載備份。</div>
+<p><a href="./">返回 Life Cafe 正式首頁</a></p>
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js";
+import {getAuth,GoogleAuthProvider,onAuthStateChanged,signInWithPopup,signOut} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-auth.js";
+import {getFirestore,doc,getDocFromServer,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js";
+const firebaseConfig={"apiKey":"AIzaSyDlJV0LxuGQXKWudSs0FWhw1ENT7o4errM","authDomain":"year-life-cafe.firebaseapp.com","projectId":"year-life-cafe","storageBucket":"year-life-cafe.firebasestorage.app","messagingSenderId":"558691024896","appId":"1:558691024896:web:f79b1e7db77b54a44cd8e5","measurementId":"G-H7QDPZ0HLL"};
+const app=initializeApp(firebaseConfig,"life-cafe-connectivity-test");
+const auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();
+provider.setCustomParameters({prompt:"select_account"});
+const byId=id=>document.getElementById(id),state=byId("state");
+let currentUser=null,busy=false;
+function tell(msg,kind){state.textContent=msg;state.className="state "+(kind||"");}
+function setButtons(){
+ byId("logout").disabled=!currentUser||busy;
+ byId("read").disabled=!currentUser||busy;
+ byId("write").disabled=!currentUser||busy;
+ byId("login").disabled=!!currentUser||busy;
+}
+function getLocal(){
+ let goals={},seen=[],bookmarks={},photos={};
+ try{goals=JSON.parse(localStorage.getItem("memoryCafeGoals2026v1")||"{}")}catch{}
+ try{seen=JSON.parse(localStorage.getItem("yearCafeSeen")||"[]")}catch{}
+ for(let i=1;i<=12;i++){
+  const v=localStorage.getItem("yearCafeBookmark"+i);
+  if(v==="yes"||v==="no")bookmarks[String(i)]=v==="yes";
+  const pic=localStorage.getItem("yearCafePhoto"+i);
+  if(pic&&pic.startsWith("data:image/"))photos[String(i)]=pic;
+ }
+ return {version:1,goals,seen,bookmarks,photos};
+}
+function clean(src){
+ const goals={},allowed=["done","progress","pending","shifted"];
+ for(const id of ["finance","career","social","learning","family","giving","leisure","health"]){
+  const item=src.goals?.[id];
+  if(item&&typeof item==="object"&&allowed.includes(item.status))
+   goals[id]={status:item.status,memo:typeof item.memo==="string"?item.memo.slice(0,1200):""};
+ }
+ const seen=[...new Set((Array.isArray(src.seen)?src.seen:[]).filter(v=>Number.isInteger(v)&&v>=1&&v<=12))].sort((a,b)=>a-b);
+ const bookmarks={};
+ for(let i=1;i<=12;i++){
+  if(typeof src.bookmarks?.[String(i)]==="boolean")bookmarks[String(i)]=src.bookmarks[String(i)];
+ }
+ return {version:1,goals,seen,bookmarks};
+}
+function friendly(error) {
+ const messages={"auth/unauthorized-domain":"授權網域尚未加入 ronwang82-singingbowl.github.io",
+ "permission-denied":"Firestore 安全規則拒絕操作，請確認登入帳號與規則是否符合",
+ "unavailable":"雲端服務暫時無法存取",
+ "auth/popup-blocked":"瀏覽器阻擋登入視窗，請允許跳出視窗",
+ "auth/popup-closed-by-user":"你已取消 Google 登入"};
+ return messages[error?.code]||String(error?.message||error).slice(0,180);
+}
+function ref(){return doc(db,"lifeCafeUsers",currentUser.uid);}
+byId("backup").onclick=()=>{
+ try{
+  const data={format:"life-cafe-local-backup-v1",exportedAt:new Date().toISOString(),...getLocal()};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+  const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;
+  a.download="life-cafe-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();
+  setTimeout(()=>URL.revokeObjectURL(u),1000);
+  tell("✅ 已開始下載備份檔。請確認下載資料夾有 .json 檔案，並妥善保管。","good");
+ }catch(e){tell("備份失敗："+friendly(e),"bad");}
+};
+byId("login").onclick=async()=>{
+ try{await signInWithPopup(auth,provider)}
+ catch(e){tell("登入未完成："+friendly(e),"bad")}
+};
+byId("logout").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{
+ currentUser=u;setButtons();
+ if(u)tell("✅ 已登入："+u.email+"\n接下來請先點選「測試雲端讀取」。","good");
+ else tell("尚未登入。請先備份本機紀錄，再使用 Google 帳號登入。");
+});
+byId("read").onclick=async()=>{
+ if(!currentUser||busy)return;
+ busy=true;setButtons();tell("正在讀取 Firestore…");
+ try{
+  const snap=await getDocFromServer(ref());
+  tell(snap.exists()?"✅ 雲端讀取成功；目前已有紀錄（測試頁不會覆蓋）":"✅ Firestore 讀取成功；此帳號目前尚無雲端紀錄。可選擇將本機資料備份至雲端。","good");
+ }catch(e){tell("❌ 讀取失敗："+friendly(e),"bad")}
+ finally{busy=false;setButtons();}
+};
+byId("write").onclick=async()=>{
+ if(!currentUser||busy)return;
+ const local=clean(getLocal());
+ if(!confirm("將目前 Chrome／此網域內的 Life Cafe 年度目標和月份收藏上傳到 year-life-cafe？請確定已先下載 JSON 備份。若雲端已有資料，會直接停止而不覆蓋。"))return;
+ busy=true;setButtons();tell("正在檢查既有雲端紀錄…");
+ try{
+  const existing=await getDocFromServer(ref());
+  if(existing.exists()){tell("✅ 雲端已經有紀錄，為避免覆蓋，本測試頁沒有寫入任何資料。","good");return;}
+  await setDoc(ref(),{...local,updatedAt:serverTimestamp()});
+  const verify=await getDocFromServer(ref());
+  if(!verify.exists())throw Error("寫入後未找到紀錄");
+  tell("✅ 讀取、寫入、再次讀取都成功！你目前的八大目標和月份紀錄已備份到 year-life-cafe。照片尚未自動上傳雲端。","good");
+ }catch(e){tell("❌ 寫入或驗證失敗："+friendly(e)+"。本機資料未刪除。","bad")}
+ finally{busy=false;setButtons();}
+};
+</script></body></html>
