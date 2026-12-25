@@ -1,81 +1,8 @@
-// Life Cafe • Firestore Rules v2 • 獨立 Firebase 專案 year-life-cafe
-// 將這份完整規則貼到 year-life-cafe 的 Firestore Database > 規則並發布。
-// 請先核對原有規則。此版本保留 lifeCafeUsers/{userId} 的八大目標及月份標記讀寫。
-// 不得貼到 ron-care-journal。未經正式發布，私人日記功能無法儲存。
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    function isCafeOwner(userId) {
-      return request.auth != null
-        && request.auth.uid == userId
-        && request.auth.token.email == 'ronwang82@gmail.com'
-        && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com';
-    }
-
-    // 已上線的目標與月份資料；維持與舊版本相同的安全規則
-    match /lifeCafeUsers/{userId} {
-      function validRecord() {
-        let d = request.resource.data;
-        return d.keys().hasAll(['version','goals','seen','bookmarks','updatedAt'])
-          && d.keys().hasOnly(['version','goals','seen','bookmarks','updatedAt'])
-          && d.version == 1
-          && d.goals is map
-          && d.goals.keys().size() <= 8
-          && d.seen is list
-          && d.seen.size() <= 12
-          && d.bookmarks is map
-          && d.bookmarks.keys().size() <= 12
-          && d.updatedAt is timestamp
-          && d.updatedAt == request.time;
-      }
-      allow read: if isCafeOwner(userId);
-      allow create, update: if isCafeOwner(userId) && validRecord();
-      allow delete: if false;
-    }
-
-    // 多年共用的私人日記；日期即文件 ID，例 2026-12-22
-    match /lifeCafeUsers/{userId}/journals/{dateId} {
-      function validJournal() {
-        let d = request.resource.data;
-        return d.keys().hasAll([
-          'version','revision','date','year','title','gratitude','mind',
-          'blessing','meditation','aiMinutes','darkMinutes','summary',
-          'source','createdAt','updatedAt'
-        ])
-        && d.keys().hasOnly([
-          'version','revision','date','year','title','gratitude','mind',
-          'blessing','meditation','aiMinutes','darkMinutes','summary',
-          'source','createdAt','updatedAt'
-        ])
-        && d.version == 1
-        && d.revision is int && d.revision >= 1 && d.revision <= 1000000
-        && d.year is int && d.year >= 2026 && d.year <= 2100
-        && dateId.matches('^' + string(d.year) + '-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
-        && d.date == dateId
-        && d.title is string && d.title.size() <= 180
-        && d.gratitude is string && d.gratitude.size() <= 12000
-        && d.mind is string && d.mind.size() <= 12000
-        && d.blessing is string && d.blessing.size() <= 12000
-        && (d.meditation == null || d.meditation is bool)
-        && (d.aiMinutes == null || (d.aiMinutes is int && d.aiMinutes >= 0 && d.aiMinutes <= 1440))
-        && (d.darkMinutes == null || (d.darkMinutes is int && d.darkMinutes >= 0 && d.darkMinutes <= 1440))
-        && d.summary is bool
-        && (d.source == 'legacy-summary' || d.source == 'personal-entry')
-        && d.createdAt is timestamp
-        && d.updatedAt is timestamp && d.updatedAt == request.time;
-      }
-      allow get, list: if isCafeOwner(userId);
-      allow create: if isCafeOwner(userId) && validJournal()
-        && request.resource.data.revision == 1
-        && request.resource.data.createdAt == request.time;
-      allow update: if isCafeOwner(userId) && validJournal()
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.revision == resource.data.revision + 1;
-      allow delete: if false;
-    }
-
-    // 其他資料一律拒絕
-    match /{document=**} { allow read, write: if false; }
-  }
-}
+Life Cafe 安全規則說明
+=====================
+完整規則包含已設定的擁有者識別條件，不應再放入公開 GitHub 或 GitHub Pages。
+請使用另行提供的私人完整規則檔 life-cafe-firestore-rules-2026-12-25.txt，
+先核對既有規則、備份，再於 Firebase 專案 year-life-cafe 的 Firestore Rules 中驗證與發布。
+切勿在 ron-care-journal 貼上。
+本目錄中的 FIRESTORE_REFLECTION_RULES_SNIPPET.txt 只是額外規則片段，不是可直接發布的完整規則。
+在權限發布前，私人頁面會拒絕讀寫。
