@@ -1,0 +1,8 @@
+Life Cafe 安全規則說明
+=====================
+完整規則包含已設定的擁有者識別條件，不應再放入公開 GitHub 或 GitHub Pages。
+請使用另行提供的私人完整規則檔 life-cafe-firestore-rules-2026-12-25.txt，
+先核對既有規則、備份，再於 Firebase 專案 year-life-cafe 的 Firestore Rules 中驗證與發布。
+切勿在 ron-care-journal 貼上。
+本目錄中的 FIRESTORE_REFLECTION_RULES_SNIPPET.txt 只是額外規則片段，不是可直接發布的完整規則。
+在權限發布前，私人頁面會拒絕讀寫。

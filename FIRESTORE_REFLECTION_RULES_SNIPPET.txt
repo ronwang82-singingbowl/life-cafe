@@ -1,0 +1,39 @@
+// Insert inside match /databases/{database}/documents, before default deny.
+// Requires the existing isCafeOwner(userId) helper (verified Google owner and matching UID).
+// This snippet is NOT a complete rules file. Do not publish it alone.
+    // 私人手寫回顧卡：每日期一份（獨立於 journals）。
+    // version=1, revision 1..1000000, date=文件 ID, year=2026..2100。
+    // title <=180 字；三個文字欄位 <=12000 字；原始照片 bytes 1..500000、
+    // MIME 只允許 WebP、JPEG、PNG。建立時間不可改，更新時間由伺服器設定。
+    match /lifeCafeUsers/{userId}/reflections/{dateId} {
+      function validReflection() {
+        let d = request.resource.data;
+        let fields = ['version','revision','date','year','title','gratitude','pride','strengths',
+                      'photo','photoMime','photoName','createdAt','updatedAt'];
+        return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
+          && d.version == 1
+          && d.revision is int && d.revision >= 1 && d.revision <= 1000000
+          && d.year is int && d.year >= 2026 && d.year <= 2100
+          && dateId.matches('^' + string(d.year) + '-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+          && d.date == dateId
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 180
+          && d.gratitude is string && d.gratitude.size() <= 12000
+          && d.pride is string && d.pride.size() <= 12000
+          && d.strengths is string && d.strengths.size() <= 12000
+          && d.photo is bytes && d.photo.size() > 0 && d.photo.size() <= 500000
+          && d.photoMime in ['image/webp','image/jpeg','image/png']
+          && d.photoName is string && d.photoName.size() > 0 && d.photoName.size() <= 180
+          && d.createdAt is timestamp
+          && d.updatedAt is timestamp && d.updatedAt == request.time;
+      }
+      allow get: if isCafeOwner(userId);
+      allow list: if false;
+      allow create: if isCafeOwner(userId) && validReflection()
+        && request.resource.data.revision == 1
+        && request.resource.data.createdAt == request.time;
+      allow update: if isCafeOwner(userId) && validReflection()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.revision == resource.data.revision + 1;
+      allow delete: if false;
+    }
+
