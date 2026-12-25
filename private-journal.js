@@ -4,7 +4,6 @@ import { getFirestore, collection, doc, query, where, getDocsFromServer, runTran
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = id => document.getElementById(id);
-const OWNER = "ronwang82@gmail.com";
 const FORMAT = "life-cafe-private-journal-v1";
 const MAX_TEXT = 12000;
 const fields = ["date","title","gratitude","mind","blessing","meditationKnown","meditation","aiMinutes","darkMinutes","summary"];
@@ -55,7 +54,7 @@ if(firebaseConfig.projectId!=="year-life-cafe") {
   const auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();
   provider.setCustomParameters({prompt:"select_account"});
   let user=null,epoch=0,busy=false,dirty=false,loaded=false,year=Number(today().slice(0,4)),month=Number(today().slice(5,7)),records=new Map(),selected=null,expected=0,source="personal-entry";
-  const owner = a=>!!a && a.email===OWNER && a.emailVerified && a.providerData.some(p=>p.providerId==="google.com");
+  const owner = a=>!!a && a.emailVerified && a.providerData.some(p=>p.providerId==="google.com");
   const active=(e,u)=>e===epoch && user?.uid===u && auth.currentUser?.uid===u;
   const journals=uid=>collection(db,"lifeCafeUsers",uid,"journals");
   const recordRef=(uid,date)=>doc(db,"lifeCafeUsers",uid,"journals",date);
@@ -124,7 +123,7 @@ if(firebaseConfig.projectId!=="year-life-cafe") {
       if(!active(e,uid))return;
       const next=new Map();
       snapshot.forEach(s=>{const v=s.data();const entry=validate(v); if(s.id!==entry.date||!Number.isInteger(v.revision)||v.revision<1)throw Error("雲端有無法辨識的日記，請先檢查資料");next.set(s.id,{...entry,revision:v.revision});});
-      year=nextYear;month=nextMonth;records=next;loaded=true;
+      year=nextYear;month=nextMonth;records=next;loaded=true;$("privateArea").classList.remove("hidden");
       openDate(focusDate||preferredDate());tell("雲端讀取完成｜"+year+" 年 "+records.size+" 篇。","good");return true;
     }catch(err){
       if(active(e,uid)){tell("無法讀取日記："+message(err)+"。未覆蓋目前的文字；請確認 Firebase 規則已發布並重新讀取。","error");renderCalendar();}
@@ -220,7 +219,6 @@ if(firebaseConfig.projectId!=="year-life-cafe") {
     if(!account){tell("尚未登入，日記不會顯示。");return;}
     if(!owner(account)){tell("這個帳號不是生命回憶咖啡館的本人帳號，私人日記不會讀取。請換用正確 Google 帳號。","error");return;}
     user=account;$("login").classList.add("hidden");$("logout").classList.remove("hidden");$("userLabel").textContent="已登入本人帳號";
-    $("privateArea").classList.remove("hidden");
     year=Number(today().slice(0,4));month=Number(today().slice(5,7));renderCalendar();readYear(year,month);
   });
 }
