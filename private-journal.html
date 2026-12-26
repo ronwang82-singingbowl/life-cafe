@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Life Cafe｜私人觀心書</title>
+<style>
+:root{--ink:#29483c;--muted:#697971;--bg:#f8f3e8;--paper:#fffcf5;--line:#dedccc;--gold:#aa8156;--green:#dfece3;--red:#9e4841}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC","PingFang TC",sans-serif;line-height:1.6}
+a{color:var(--ink)}button,input,textarea,select{font:inherit;color:inherit}button{cursor:pointer;transition:filter .15s}button:disabled{opacity:.42;cursor:not-allowed}
+.wrap{width:min(1080px,calc(100% - 32px));margin:auto}header{background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+header .wrap{min-height:75px;display:flex;align-items:center;justify-content:space-between;gap:15px}.brand{text-decoration:none;font-weight:700;font-size:17px}.tiny{font-size:12px;color:var(--muted)}
+main{padding:38px 0 64px}.heading{max-width:800px}.overline{font-size:12px;letter-spacing:.18em;color:#92704b}.heading h1{font-family:serif;font-weight:500;font-size:clamp(30px,5vw,47px);margin:8px 0 10px}.heading p{color:var(--muted);margin:0 0 22px}
+.panel{border:1px solid var(--line);background:var(--paper);border-radius:17px;padding:20px 22px;margin:18px 0;box-shadow:0 5px 25px #423e290b}.panel h2{font-size:18px;margin:0 0 12px}
+.bar{display:flex;flex-wrap:wrap;gap:9px;align-items:center}.btn{background:var(--ink);border:1px solid var(--ink);color:white;padding:10px 15px;border-radius:10px;font-weight:600;min-height:43px}.btn.light{background:var(--paper);color:var(--ink);border-color:#bac4b8}.btn.danger{border-color:#c2a6a1;background:var(--paper);color:var(--red)}.btn:hover{filter:brightness(.95)}
+.status{padding:12px 14px;background:#f0ecdf;border-radius:11px;font-size:14px;white-space:pre-wrap}.status[data-kind=good]{background:#dfede2}.status[data-kind=warn]{background:#f7ecd1}.status[data-kind=error]{background:#fae4e2;color:var(--red)}
+.layout{display:grid;grid-template-columns:278px minmax(0,1fr);gap:18px;align-items:start}.editor-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.full{grid-column:1 / -1}.field{display:grid;gap:6px}label{font-weight:600;font-size:14px}input[type=date],input[type=text],textarea,select{border:1px solid #c9cbbd;background:#fffefa;border-radius:9px;padding:11px;width:100%;outline-offset:2px}textarea{resize:vertical;min-height:115px}input[type=checkbox]{width:18px;height:18px;vertical-align:middle}.habits{display:flex;gap:16px;align-items:end;flex-wrap:wrap}.habits .field{width:145px}.habits .field.check{width:auto}.yearnav{display:flex;gap:7px;flex-wrap:wrap}.yearbtn{border:1px solid #cbd1c4;border-radius:999px;padding:8px 15px;background:var(--paper)}.yearbtn.active{background:var(--ink);color:white}.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:12px}.weekday{font-size:12px;text-align:center;color:var(--muted)}.calday{min-width:0;min-height:36px;padding:3px 0;border-radius:8px;border:1px solid var(--line);background:#fffefa;font-size:13px}.calday.recorded{background:var(--green);font-weight:700}.calday.selected{background:var(--ink);color:white;border-color:var(--ink)}.yearnav{margin-bottom:14px}.yearnav label{width:100%}input[type=number]{width:100%;border:1px solid #c9cbbd;background:#fffefa;border-radius:9px;padding:11px}.day{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;padding:10px;background:#fffefb}.day.selected{background:var(--green);border-color:#9cac9b}.day span{font-size:12px;color:var(--muted)}.hidden{display:none!important}.import{padding:12px;background:#f4efe4;border-radius:12px;margin-top:12px;font-size:13px}.tip{font-size:13px;color:var(--muted);line-height:1.6;margin:10px 0}#importFile{max-width:100%}#editorPanel[aria-busy=true]{opacity:.7;pointer-events:none}.back{text-decoration:none}.shield{font-size:13px;color:var(--muted)}
+@media(max-width:740px){.layout{grid-template-columns:1fr}.editor-grid{grid-template-columns:1fr}.full{grid-column:1}.wrap{width:min(100% - 24px,1080px)}main{padding-top:22px}.panel{padding:17px}.days{max-height:260px}header .wrap{min-height:64px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="brand" href="./">☕ Life Cafe｜生命回憶館</a><div class="bar"><a class="btn light" style="text-decoration:none;font-size:13px" href="./reflection-card.html">手寫回顧</a><span class="tiny">🔒 私人日記 · 多年度</span></div></div></header>
+<main class="wrap">
+ <section class="heading">
+  <span class="overline">A PRIVATE PAGE · YEARS OF MEMORIES</span>
+  <h1>每一天，都是生命的一頁。</h1>
+  <p>只在本人 Google 登入後，讀取或儲存私人的感恩、觀心書與祝福。這是獨立的私人工作區，與公開的年度回顧分開。</p>
+ </section>
+ <section class="panel" aria-label="登入與同步">
+  <div class="bar">
+   <button class="btn" type="button" id="login">使用 Google 登入</button>
+   <button class="btn light hidden" type="button" id="logout">登出私人日記</button>
+   <span id="userLabel" class="tiny"></span>
+  </div>
+  <p id="status" class="status" role="status" aria-live="polite">尚未登入，日記不會顯示。</p>
+  <p class="tip">登入前不會讀取私人日記。無法連線時請勿離開尚未儲存的文字；日記以 Firestore 雲端儲存，本頁不將日記內容寫入本機持久儲存；登出後清除頁面資料。</p>
+ </section>
+ <section id="privateArea" class="hidden">
+  <div class="layout">
+   <aside class="panel" aria-label="年份與日期清單">
+    <h2>📚 年度書櫃</h2>
+    <div class="yearnav"><label for="yearSelect" class="tiny">年份</label><select id="yearSelect" aria-label="選擇年份"></select><label for="monthSelect" class="tiny">月份</label><select id="monthSelect" aria-label="選擇月份"></select></div>
+    <p class="tip">每年有自己的日記。可切換年份與日期，也能建立新日記。</p>
+    <button type="button" id="newEntry" class="btn light">前往本月日記</button>
+    <p id="entryCount" class="tiny"></p>
+    <div id="days" class="days"></div>
+   </aside>
+   <div>
+    <section class="panel" id="editorPanel" aria-label="私人日記編輯">
+      <h2>🪞 每日觀心書</h2>
+      <div class="editor-grid">
+       <div class="field"><label for="date">日期</label><input id="date" type="date" min="2026-01-01" max="2100-12-31"></div>
+       <div class="field"><label for="title">當日標題</label><input id="title" type="text" maxlength="180" placeholder="今天我看見的事"></div>
+       <div class="field full"><label for="gratitude">✨ 感恩</label><textarea id="gratitude" maxlength="12000" rows="4" placeholder="今天想感恩的事"></textarea></div>
+       <div class="field full"><label for="mind">🪞 觀心書</label><textarea id="mind" maxlength="12000" rows="7" placeholder="今天的想法與覺察"></textarea></div>
+       <div class="field full"><label for="blessing">🌱 祝福</label><textarea id="blessing" maxlength="12000" rows="3" placeholder="祝福自己"></textarea></div>
+       <div class="full">
+        <label>🌿 每日習慣紀錄</label>
+        <div class="habits">
+         <label class="field check"><span><input type="checkbox" id="meditationKnown"> 已確認靜心狀態（10 分鐘）</span><span><input type="checkbox" id="meditation"> 靜心已完成</span></label>
+         <div class="field"><label for="aiMinutes">AI 漫劇（目標 20 分鐘）</label><input id="aiMinutes" type="number" step="1" min="0" max="1440" placeholder="未回報"></div>
+         <div class="field"><label for="darkMinutes">黑暗靜坐（分鐘）</label><input id="darkMinutes" type="number" step="1" min="0" max="1440" placeholder="未回報"></div>
+        </div>
+       </div>
+       <div class="full"><label><input id="summary" type="checkbox"> 此日只有摘要（尚未核對完整日記）</label></div>
+      </div>
+      <p id="revision" class="tiny">未選取紀錄</p>
+      <div class="bar"><button id="save" type="button" class="btn">儲存到私人 Firebase</button><button id="reload" type="button" class="btn light">重新讀取</button></div>
+      <p class="tip">儲存前會核對雲端修訂版本，避免另一台裝置先修改時被悄悄覆蓋。私人日記不會發布到公開 GitHub HTML。</p>
+    </section>
+    <section class="panel" id="transferPanel">
+      <h2>📦 資料匯入與備份</h2>
+      <p class="tip">請先匯出私人日記做備份。過去的 2026 年公開日記可透過首頁的「匯出舊日記」功能下載，再匯入此處；只新增雲端不存在的日期，不覆蓋已建立的私人日記。</p>
+      <div class="bar"><button class="btn light" type="button" id="export">匯出私人日記 JSON</button></div>
+      <div class="import"><label for="importFile">選擇舊日記 JSON</label><input id="importFile" type="file" accept=".json,application/json"><button id="import" class="btn light" type="button">預覽並匯入舊日記</button><p id="importInfo" class="tiny">尚未選取檔案</p></div>
+    </section>
+   </div>
+  </div>
+ </section>
+ <p class="shield">注意：已經公開在舊版網站／GitHub 歷史紀錄中的個人心得，無法因移轉而自動從網際網路完全消失；新寫的私人日記不會寫入 GitHub。</p>
+ <p><a class="back" href="./">← 返回年度回顧</a></p>
+</main>
+<script type="module" src="./private-journal.js"></script>
+</body></html>
